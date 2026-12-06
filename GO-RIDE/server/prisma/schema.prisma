@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  RIDER
+  DRIVER
+  ADMIN
+}
+
+enum ServiceType {
+  MOTORCYCLE
+  CAR
+}
+
+enum BookingStatus {
+  SEARCHING
+  ACCEPTED
+  CANCELLED
+}
+
+enum TripStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum EmergencyStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model User {
+  id                String             @id @default(cuid())
+  name              String
+  email             String             @unique
+  phone             String?            @unique
+  passwordHash      String
+  role              Role               @default(RIDER)
+  refreshTokenHash  String?
+  createdAt         DateTime           @default(now())
+  driver            Driver?
+  riderBookings     Booking[]          @relation("RiderBookings")
+  adminLogs         AdminActivityLog[]
+  emergencyAlerts   EmergencyAlert[]
+}
+
+model Driver {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified  Boolean   @default(false)
+  online    Boolean   @default(false)
+  vehicle   Vehicle?
+  bookings  Booking[]
+}
+
+model Vehicle {
+  id          String @id @default(cuid())
+  driverId    String @unique
+  driver      Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  type        String
+  plateNumber String @unique
+  brand       String
+}
+
+model Booking {
+  id                 String        @id @default(cuid())
+  riderId            String
+  rider              User          @relation("RiderBookings", fields: [riderId], references: [id])
+  driverId           String?
+  driver             Driver?       @relation(fields: [driverId], references: [id])
+  service            ServiceType
+  pickupLat          Float
+  pickupLng          Float
+  pickupLabel        String
+  destinationLat     Float
+  destinationLng     Float
+  destinationLabel   String
+  distanceKm         Float
+  estimatedFare      Int
+  status             BookingStatus @default(SEARCHING)
+  createdAt          DateTime      @default(now())
+  trip               Trip?
+
+  @@index([status, createdAt])
+  @@index([driverId, status])
+}
+
+model Trip {
+  id          String          @id @default(cuid())
+  bookingId   String          @unique
+  booking     Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  status      TripStatus      @default(IN_PROGRESS)
+  startedAt   DateTime        @default(now())
+  endedAt     DateTime?
+  locations   LiveLocation[]
+}
+
+model LiveLocation {
+  id          String   @id @default(cuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId      String
+  lat         Float
+  lng         Float
+  accuracy    Float?
+  createdAt   DateTime @default(now())
+
+  @@index([tripId, createdAt])
+}
+
+model EmergencyAlert {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id])
+  tripId      String?
+  message     String
+  status      EmergencyStatus  @default(OPEN)
+  lat         Float?
+  lng         Float?
+  createdAt   DateTime         @default(now())
+  reports     EmergencyReport[]
+
+  @@index([status, createdAt])
+}
+
+model EmergencyReport {
+  id          String         @id @default(cuid())
+  alertId     String
+  alert       EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  adminId     String
+  note        String
+  createdAt   DateTime       @default(now())
+}
+
+model AdminActivityLog {
+  id          String   @id @default(cuid())
+  adminId     String
+  admin       User     @relation(fields: [adminId], references: [id])
+  action      String
+  resourceId  String?
+  createdAt   DateTime @default(now())
+
+  @@index([adminId, createdAt])
+}
